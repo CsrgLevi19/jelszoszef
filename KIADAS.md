@@ -1,0 +1,10 @@
+## Jelszószéf 1.8.0
+
+**Újdonságok**
+- **Okosabb keresés:** ha a nevet vagy a webcímet keresed (pl. „gmail”), elöl a Gmail-fiókok jönnek. Azok, ahol csak a felhasználónévben szerepel a szó (pl. egy gmailes címmel regisztrált oldal), külön csoportban a lista végén vannak. A gyorskereső ilyenkor csak a valódi találatokat mutatja.
+- **Több elem törlése egyszerre:** Ctrl/Shift+kattintással (Macen ⌘/Shift) több elemet is kijelölhetsz, a Ctrl+A az egész listát kijelöli. Utána egy gombbal vagy a Delete billentyűvel törölheted őket. A Lomtárban ugyanígy visszaállíthatók vagy véglegesen törölhetők.
+- **Összes elem törlése:** Beállítások → „Összes elem törlése…”, például ha rossz listát importáltál. Az elemek 30 napig a Lomtárban maradnak.
+- **Importálás frissítéssel:** ha egy új fájlban ugyanaz az oldal és felhasználó más jelszóval szerepel, a program a meglévő elemet frissíti, nem készít belőle másodpéldányt. A régi jelszó az Előzményekbe kerül.
+
+**Javítás**
+- Törlés után a lista nem ugrik a tetejére, és a következő elem lesz kijelölve.

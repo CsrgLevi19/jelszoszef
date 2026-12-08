@@ -1,0 +1,16 @@
+﻿JELSZÓSZÉF – Windows
+====================
+
+Telepítés:
+  1. Csomagold ki ezt a zip fájlt (jobb klikk -> Összes kibontása).
+  2. A kibontott Jelszoszef mappában indítsd el a Telepites.bat fájlt.
+  3. Kész: Start menü vagy Asztal -> Jelszószéf.
+
+Ha a Windows figyelmeztet („A Windows megvédte a számítógépet”):
+  További információ -> Futtatás mindenképp.
+
+Telepítés nélkül is használható: indítsd a Jelszoszef.exe-t közvetlenül
+(ilyenkor a mappát ne töröld és ne mozgasd szét).
+
+A jelszavaid helye: %APPDATA%\Jelszoszef\szef.jszf
+Leírás, GYIK: https://leventecsorgo.art/jelszoszef.html
