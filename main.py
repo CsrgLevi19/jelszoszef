@@ -19,7 +19,27 @@ def vault_path() -> str:
     return os.path.join(base, "szef.jszf")
 
 
+def selftest() -> int:
+    """Indítási próba (a GitHub-os építés minden kiadás előtt lefuttatja): betölti az összes
+    modult – a titkosítót is –, létrehoz és megnyit egy próbaszéfet, majd kilép. 0 = rendben."""
+    import tempfile
+    from jelszoszef import dialogs, main_window, quick  # noqa: F401  (minden modul betöltődik)
+    from jelszoszef.vault import Entry, Vault
+    d = tempfile.mkdtemp()
+    v = Vault(os.path.join(d, "proba.jszf"))
+    v.create("Proba-1234!")
+    v.entries.append(Entry(title="proba", username="u", password="p"))
+    v.save()
+    w = Vault(v.path)
+    w.unlock("Proba-1234!")
+    assert w.entries and w.entries[0].title == "proba"
+    print("JELSZOSZEF-SELFTEST-OK")
+    return 0
+
+
 def main():
+    if "--selftest" in sys.argv:
+        sys.exit(selftest())
     background = "--agent" in sys.argv  # gépindításkor: csak tálca/menüsor, ablak nélkül
     QApplication.setApplicationName(APP_NAME)
     QApplication.setApplicationDisplayName("Jelszószéf")

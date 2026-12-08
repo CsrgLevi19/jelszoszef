@@ -1,3 +1,7 @@
+## Jelszószéf 1.8.1
+
+**Javítás:** az 1.8.0 Mac-es változata nem indult el (hibás titkosító könyvtár került a csomagba). Az 1.8.1 ezt javítja. Mostantól minden kiadás előtt automatikus indítási próba fut Windowson és Macen is.
+
 ## Jelszószéf 1.8.0
 
 **Újdonságok**

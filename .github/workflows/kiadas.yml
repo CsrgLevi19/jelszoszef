@@ -35,6 +35,13 @@ jobs:
           python -m pip install -r requirements.txt -r requirements-build.txt
       - name: Fordítás (PyInstaller)
         run: python -m PyInstaller --noconfirm Jelszoszef.spec
+      - name: Indítási próba (ha a kész program nem indul el, nincs kiadás)
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $p = Start-Process -FilePath dist/Jelszoszef/Jelszoszef.exe -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "A lefordított program nem indult el (kód: $($p.ExitCode))" }
+          Write-Host "Indítási próba rendben"
       - name: Csomagolás
         shell: pwsh
         run: |
@@ -51,27 +58,43 @@ jobs:
 
   mac_intel:
     runs-on: macos-15-intel   # Intel-es Mac: mindig van szabad gép; Apple Siliconon (M1+) Rosettával fut
+    env:
+      PY_VER: "3.14.10"       # a hivatalos python.org-os Python (ezzel működik a Mac-verzió)
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - name: Python telepítése (python.org)
+        run: |
+          curl -fsSL -o py.pkg "https://www.python.org/ftp/python/${PY_VER}/python-${PY_VER}-macos11.pkg"
+          sudo installer -pkg py.pkg -target /
+          V="${PY_VER%.*}"
+          PY="/Library/Frameworks/Python.framework/Versions/$V/bin/python$V"
+          "$PY" --version
+          "$PY" -m venv .venv
       - name: Csomagok
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt -r requirements-build.txt
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements.txt -r requirements-build.txt
       - name: Fordítás (PyInstaller)
-        run: python -m PyInstaller --noconfirm Jelszoszef.spec
+        run: .venv/bin/python -m PyInstaller --noconfirm Jelszoszef.spec
+      - name: Indítási próba (ha a kész program nem indul el, nincs kiadás)
+        run: |
+          QT_QPA_PLATFORM=offscreen "dist/Jelszószéf.app/Contents/MacOS/Jelszoszef" --selftest | tee proba.txt
+          grep -q JELSZOSZEF-SELFTEST-OK proba.txt
       - name: Aláírás (ad-hoc) és dmg
         run: |
           APP="dist/Jelszószéf.app"
-          test -d "$APP" || { echo "Nincs $APP"; exit 1; }
           codesign --force --deep --sign - "$APP"
           mkdir -p kiadas/dmg
           ditto "$APP" "kiadas/dmg/Jelszószéf.app"
           ln -s /Applications "kiadas/dmg/Alkalmazások"
           hdiutil create -volname "Jelszószéf" -srcfolder kiadas/dmg -ov -format UDZO kiadas/Jelszoszef-Mac.dmg
           ls -l kiadas/Jelszoszef-Mac.dmg
+      - name: Indítási próba a dmg-ből (aláírás után is)
+        run: |
+          hdiutil attach kiadas/Jelszoszef-Mac.dmg -mountpoint /tmp/jsz -nobrowse
+          QT_QPA_PLATFORM=offscreen "/tmp/jsz/Jelszószéf.app/Contents/MacOS/Jelszoszef" --selftest | tee proba2.txt
+          hdiutil detach /tmp/jsz
+          grep -q JELSZOSZEF-SELFTEST-OK proba2.txt
       - uses: actions/upload-artifact@v4
         with:
           name: mac-intel
@@ -79,9 +102,7 @@ jobs:
 
   release:
     needs: [windows, mac_intel]
-    # Ha a Mac-építés nem sikerül (pl. a GitHubnál nincs szabad Mac-gép), a kiadás akkor is
-    # elkészül a Windows-verzióval; a Mac-fájl ilyenkor kimarad, és a weboldalon a régi marad.
-    if: ${{ always() && needs.windows.result == 'success' }}
+    # Csak akkor van kiadás, ha mindkét változat elkészült ÉS átment az indítási próbán.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
