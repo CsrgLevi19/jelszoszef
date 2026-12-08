@@ -4,6 +4,7 @@
 #   - Jelszoszef-Mac.dmg       (Apple Silicon Macen, PyInstaller + .app + dmg)
 #   - Jelszoszef-forraskod.zip (a forráskód)
 # és kiadásként (Release) közzéteszik. A Portfólió-feltöltő innen tölti le őket.
+# Újraépítés (pl. ha a Mac-gép nem jutott sorra): Actions fül → Kiadás → Run workflow.
 name: Kiadás
 
 on:
