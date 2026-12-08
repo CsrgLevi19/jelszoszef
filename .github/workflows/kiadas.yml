@@ -1,5 +1,5 @@
 # Jelszószéf – automatikus kiadás.
-# Amikor egy "v*" címke (pl. v1.8.0) felkerül a GitHubra, a GitHub saját gépei elkészítik:
+# Amikor a main ágon megváltozik a verziószám (jelszoszef/__init__.py), a GitHub saját gépei elkészítik:
 #   - Jelszoszef-Windows.zip   (Windowson, PyInstaller + Telepites.bat)
 #   - Jelszoszef-Mac.dmg       (Apple Silicon Macen, PyInstaller + .app + dmg)
 #   - Jelszoszef-forraskod.zip (a forráskód)
@@ -8,8 +8,9 @@ name: Kiadás
 
 on:
   push:
-    tags: ["v*"]
-  workflow_dispatch:
+    branches: [main]
+    paths: ["jelszoszef/__init__.py", ".github/workflows/kiadas.yml"]   # új verziószám = új kiadás
+  workflow_dispatch:                     # kézi indítás: Actions fül → Kiadás → Run workflow
 
 permissions:
   contents: write
@@ -85,10 +86,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          case "$TAG" in v*) ;; *) TAG="v$(sed -n 's/^__version__ = "\(.*\)"/\1/p' jelszoszef/__init__.py)";; esac
+          TAG="v$(sed -n 's/^__version__ = "\(.*\)"/\1/p' jelszoszef/__init__.py)"
           NOTES="Jelszószéf ${TAG#v}"
           [ -f KIADAS.md ] && NOTES="$(cat KIADAS.md)"
           gh release delete "$TAG" --yes 2>/dev/null || true
-          gh release create "$TAG" kiadas/Jelszoszef-Windows.zip kiadas/Jelszoszef-Mac.dmg kiadas/Jelszoszef-forraskod.zip \
+          gh release create "$TAG" --target "$GITHUB_SHA" kiadas/Jelszoszef-Windows.zip kiadas/Jelszoszef-Mac.dmg kiadas/Jelszoszef-forraskod.zip \
             --title "Jelszószéf ${TAG#v}" --notes "$NOTES" --latest
