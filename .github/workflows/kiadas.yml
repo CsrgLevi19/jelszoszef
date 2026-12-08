@@ -72,8 +72,36 @@ jobs:
           name: mac
           path: kiadas/Jelszoszef-Mac.dmg
 
+  mac_intel:
+    runs-on: macos-15-intel   # tartalék: Intel-es Mac (Apple Siliconon Rosettával fut)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Csomagok
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-build.txt
+      - name: Fordítás (PyInstaller)
+        run: python -m PyInstaller --noconfirm Jelszoszef.spec
+      - name: Aláírás (ad-hoc) és dmg
+        run: |
+          APP="dist/Jelszószéf.app"
+          test -d "$APP" || { echo "Nincs $APP"; exit 1; }
+          codesign --force --deep --sign - "$APP"
+          mkdir -p kiadas/dmg
+          ditto "$APP" "kiadas/dmg/Jelszószéf.app"
+          ln -s /Applications "kiadas/dmg/Alkalmazások"
+          hdiutil create -volname "Jelszószéf" -srcfolder kiadas/dmg -ov -format UDZO kiadas/Jelszoszef-Mac.dmg
+          ls -l kiadas/Jelszoszef-Mac.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-intel
+          path: kiadas/Jelszoszef-Mac.dmg
+
   release:
-    needs: [windows, mac]
+    needs: [windows, mac, mac_intel]
     # Ha a Mac-építés nem sikerül (pl. a GitHubnál nincs szabad Mac-gép), a kiadás akkor is
     # elkészül a Windows-verzióval; a Mac-fájl ilyenkor kimarad, és a weboldalon a régi marad.
     if: ${{ always() && needs.windows.result == 'success' }}
@@ -82,8 +110,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: kiadas
-          merge-multiple: true
+          path: letoltott
+      - name: Fájlok összeválogatása
+        run: |
+          mkdir -p kiadas
+          cp letoltott/windows/Jelszoszef-Windows.zip kiadas/
+          # Mac: az Apple Silicon-os változat az elsődleges, ha az nincs, az Intel-es (tartalék)
+          if [ -f letoltott/mac/Jelszoszef-Mac.dmg ]; then cp letoltott/mac/Jelszoszef-Mac.dmg kiadas/
+          elif [ -f letoltott/mac-intel/Jelszoszef-Mac.dmg ]; then cp letoltott/mac-intel/Jelszoszef-Mac.dmg kiadas/; echo "Mac: Intel-es tartalék"
+          else echo "Mac: most nincs (nem jutott Mac-gép)"; fi
+          ls -l kiadas
       - name: Forráskód-zip
         run: git archive --format=zip --prefix=Jelszoszef/ -o kiadas/Jelszoszef-forraskod.zip HEAD
       - name: Kiadás közzététele
