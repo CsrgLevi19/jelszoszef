@@ -44,7 +44,7 @@ jobs:
           path: kiadas/Jelszoszef-Windows.zip
 
   mac:
-    runs-on: macos-14   # Apple Silicon (M1+)
+    runs-on: macos-latest   # Apple Silicon (M1+)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
