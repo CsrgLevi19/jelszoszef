@@ -1,3 +1,14 @@
+> Bezáráskor a „Soha” zárolás már tényleg nem kér jelszót, a szerkesztőablak nem lóg le a képernyőről.
+
+## Jelszószéf 1.10.0
+
+**Újdonság: frissítés a programon belül.** Beállítások → **Frissítések keresése (internet)**. Alapból ki van kapcsolva, mert a Jelszószéf offline program. Bekapcsolva indításkor és félóránként megnézi a weboldalon, van-e új verzió (csak egy kis leírófájlt tölt le, adatot nem küld). Ha van, felül egy sáv jelzi, és a **Frissítés most** gombbal egy kattintással frissül. A széf és a beállítások megmaradnak.
+
+**Javítások**
+- Automatikus zárolás „Soha” esetén az ablak bezárása után sem kér jelszót.
+- Az elem szerkesztőablaka nem lóg le a képernyőről, a Mentés gomb mindig látszik (Mac).
+- Gyorskereső: gépelés közben az utolsó betű nem „ugrik fel” (Mac).
+
 ## Jelszószéf 1.9.0
 
 **Újdonság: ütközés-ellenőrző importáláskor.** Ha ugyanannál az oldalnál ugyanaz a felhasználó, de a széfben és az importált fájlban más a jelszó (pl. a Mac-es és a Windows-os böngészőlista eltér), a program felsorolja ezeket a fiókokat, és fiókonként te választod ki:

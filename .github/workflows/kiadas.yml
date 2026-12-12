@@ -1,5 +1,6 @@
 # Jelszószéf – automatikus kiadás.
-# Amikor a main ágon megváltozik a verziószám (jelszoszef/__init__.py), a GitHub saját gépei elkészítik:
+# Amikor a main ágon megváltozik a verziószám (jelszoszef/__init__.py), a GitHub saját gépei elkészítik
+# (a Jelszoszef-kod.zip + Jelszoszef-frissites.json a programon belüli frissítéshez kell):
 #   - Jelszoszef-Windows.zip   (Windowson, PyInstaller + Telepites.bat)
 #   - Jelszoszef-Mac.dmg       (Apple Silicon Macen, PyInstaller + .app + dmg)
 #   - Jelszoszef-forraskod.zip (a forráskód)
@@ -116,6 +117,8 @@ jobs:
           if [ -f letoltott/mac-intel/Jelszoszef-Mac.dmg ]; then cp letoltott/mac-intel/Jelszoszef-Mac.dmg kiadas/
           else echo "Mac: most nincs (nem jutott Mac-gép)"; fi
           ls -l kiadas
+      - name: Kódcsomag + frissítésleíró (a programon belüli frissítéshez)
+        run: python3 tools/frissites_csomag.py kiadas
       - name: Forráskód-zip
         run: git archive --format=zip --prefix=Jelszoszef/ -o kiadas/Jelszoszef-forraskod.zip HEAD
       - name: Kiadás közzététele
@@ -125,7 +128,7 @@ jobs:
           TAG="v$(sed -n 's/^__version__ = "\(.*\)"/\1/p' jelszoszef/__init__.py)"
           NOTES="Jelszószéf ${TAG#v}"
           [ -f KIADAS.md ] && NOTES="$(cat KIADAS.md)"
-          FILES="kiadas/Jelszoszef-Windows.zip kiadas/Jelszoszef-forraskod.zip"
+          FILES="kiadas/Jelszoszef-Windows.zip kiadas/Jelszoszef-forraskod.zip kiadas/Jelszoszef-kod.zip kiadas/Jelszoszef-frissites.json"
           [ -f kiadas/Jelszoszef-Mac.dmg ] && FILES="$FILES kiadas/Jelszoszef-Mac.dmg"
           # Soha nem töröljük a kiadást: ha már van, csak a fájlokat cseréljük (--clobber)
           if gh release view "$TAG" >/dev/null 2>&1; then

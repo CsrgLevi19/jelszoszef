@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QHBox
                                QPushButton, QScrollArea, QStackedLayout, QStackedWidget, QStyle,
                                QStyledItemDelegate, QVBoxLayout, QWidget)
 
-from . import __version__, backup, dialogs, excel_io, icons, theme
+from . import __version__, backup, dialogs, excel_io, frissites, icons, theme
 from .passwords import (HISTORY_MAX, OLD_DAYS, USERNAME_ONLY, age_days, age_text, domain_of, is_weak, match_rank,
                         normalize, open_url)
 from .unlock import UnlockPage
@@ -29,7 +29,7 @@ ROLE_COUNT = Qt.UserRole + 4
 ROLE_HEADER = Qt.UserRole + 5
 
 CLIP_SECONDS = 30
-LOCK_CHOICES = [(1, "1 perc"), (5, "5 perc"), (15, "15 perc"), (30, "30 perc"), (0, "Soha")]
+LOCK_CHOICES = [(1, "1 perc"), (5, "5 perc"), (15, "15 perc"), (30, "30 perc"), (0, "Soha (bezáráskor sem)")]
 
 
 # ---------------------------------------------------------------------------
@@ -512,10 +512,28 @@ class MainWindow(QMainWindow):
         else:
             self.resize(1180, 740)
 
+        # Frissítések keresése – csak ha a felhasználó bekapcsolta (alapból KI: offline program)
+        self._upd_checker = None
+        self._upd_info = None
+        self._upd_skipped = None
+        self._upd_running = False
+        self._upd_ready = False
+        self.upd_timer = QTimer(self, interval=30 * 60 * 1000)
+        self.upd_timer.timeout.connect(self.check_update)
+        if self.update_check_enabled:
+            QTimer.singleShot(1500, self.check_update)
+            self.upd_timer.start()
+
     # --- UI felépítése ---------------------------------------------------
     def _build_ui(self):
+        central = QWidget()
+        cv = QVBoxLayout(central)
+        cv.setContentsMargins(0, 0, 0, 0)
+        cv.setSpacing(0)
+        cv.addWidget(self._build_update_bar())
         self.stack = QStackedWidget()
-        self.setCentralWidget(self.stack)
+        cv.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
         self.unlock_page = UnlockPage(self.vault)
         self.unlock_page.unlocked.connect(self._on_unlocked)
         self.stack.addWidget(self.unlock_page)
@@ -716,6 +734,11 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, mm=mins: self._set_lock_minutes(mm))
             grp.addAction(a)
             sub.addAction(a)
+        upd = QAction(icons.icon("refresh", theme.current["icon"], 16),
+                      "Frissítések keresése (internet)", m, checkable=True)
+        upd.setChecked(self.update_check_enabled)
+        upd.toggled.connect(self._set_update_check)
+        m.addAction(upd)
         is_dark = theme.current["name"] == "dark"
         m.addAction(icons.icon("sun" if is_dark else "moon", theme.current["icon"], 16),
                     "Világos téma" if is_dark else "Sötét téma", self.toggle_theme)
@@ -1426,6 +1449,160 @@ class MainWindow(QMainWindow):
         self.toast.show_message(f"Mentési emlékeztető: {backup.interval_label(days).lower()} ({due})")
         QTimer.singleShot(1500, self.agent.check_due)
 
+    # --- frissítés a weboldalról ------------------------------------------
+    @property
+    def update_check_enabled(self) -> bool:
+        return str(self.settings.value("update_check", "0")) in ("1", "true", "True")
+
+    def _set_update_check(self, on: bool):
+        if on and not dialogs.confirm(
+                self, "Frissítések keresése",
+                "Bekapcsolva a Jelszószéf indításkor és félóránként megnézi a weboldalon "
+                "(leventecsorgo.art), van-e új verzió. Csak egy kis leírófájlt tölt le "
+                "(verziószám, ellenőrzőkód) – semmilyen adatot nem küld, a széfhez nem nyúl.\n\n"
+                "Ha van új verzió, felül egy sáv jelzi, és egy kattintással frissíthetsz.",
+                "Bekapcsolás"):
+            self._build_actions_menu_refresh()
+            return
+        self.settings.setValue("update_check", 1 if on else 0)
+        if on:
+            self.upd_timer.start()
+            self.check_update()
+            self.toast.show_message("Frissítések keresése bekapcsolva")
+        else:
+            self.upd_timer.stop()
+            self.update_bar.hide()
+            self.toast.show_message("Frissítések keresése kikapcsolva – a program nem csatlakozik az internethez")
+        self._build_actions_menu_refresh()
+
+    def _build_actions_menu_refresh(self):
+        # a menüt újraépítjük, hogy a pipa a valós állapotot mutassa (pl. ha a kérdésre Mégse volt)
+        QTimer.singleShot(0, lambda: setattr(self, "settings_menu", self._build_settings_menu()))
+
+    def _build_update_bar(self) -> QWidget:
+        c = theme.current
+        bar = QFrame()
+        bar.setObjectName("UpdateBar")
+        bar.setStyleSheet(f"QFrame#UpdateBar {{ background: {c['accent']}; }}"
+                          f" QFrame#UpdateBar QLabel {{ color: {c['accent_text']}; }}")
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(16, 8, 12, 8)
+        h.setSpacing(12)
+        ic = QLabel()
+        ic.setPixmap(icons.pixmap("refresh", c["accent_text"], 18))
+        h.addWidget(ic)
+        self.update_text = QLabel("")
+        self.update_text.setWordWrap(True)
+        h.addWidget(self.update_text, 1)
+        self.update_btn = QPushButton("Frissítés most")
+        self.update_btn.setCursor(Qt.PointingHandCursor)
+        self.update_btn.setStyleSheet(
+            f"QPushButton {{ background: {c['accent_text']}; color: {c['accent']}; border: none;"
+            f" border-radius: 8px; padding: 6px 14px; font-weight: 700; }}")
+        self.update_btn.clicked.connect(self.install_update)
+        h.addWidget(self.update_btn)
+        self.update_later = QPushButton("Később")
+        self.update_later.setCursor(Qt.PointingHandCursor)
+        self.update_later.setStyleSheet(
+            f"QPushButton {{ background: transparent; color: {c['accent_text']}; border: 1px solid "
+            f"{c['accent_text']}; border-radius: 8px; padding: 5px 12px; }}")
+        self.update_later.clicked.connect(self.skip_update)
+        h.addWidget(self.update_later)
+        bar.hide()
+        self.update_bar = bar
+        return bar
+
+    def check_update(self):
+        if not self.update_check_enabled or self._upd_running or self._upd_ready:
+            return
+        if self._upd_checker is None:
+            self._upd_checker = frissites.Letolto(self)
+            self._upd_checker.kesz.connect(self._update_info)
+        self._upd_checker.indit(frissites.ALAP_URL + frissites.INFO_FAJL, 20)
+
+    def _update_info(self, data):
+        if self._upd_running or self._upd_ready:
+            return
+        info = frissites.ertelmez(data)
+        self._upd_info = info
+        if not info or info.get("verzio") == self._upd_skipped:
+            self.update_bar.hide()
+            return
+        note = f" – {info['megjegyzes']}" if info.get("megjegyzes") else ""
+        if info["kell_build"]:
+            self.update_text.setText(f"<b>Új verzió érhető el: {info['verzio']}</b>{note}<br>"
+                                     "Ehhez az új telepítőt kell letölteni a weboldalról.")
+            self.update_btn.setText("Letöltés")
+        else:
+            self.update_text.setText(f"<b>Frissítés érhető el: {info['verzio']}</b>  (most: {__version__}){note}")
+            self.update_btn.setText("Frissítés most")
+        self.update_btn.setEnabled(True)
+        self.update_later.show()
+        self.update_bar.show()
+
+    def skip_update(self):
+        if self._upd_info:
+            self._upd_skipped = self._upd_info.get("verzio")
+        self.update_bar.hide()
+
+    def install_update(self):
+        info = self._upd_info
+        if self._upd_ready:
+            self._restart_now()
+            return
+        if not info or self._upd_running:
+            return
+        if info["kell_build"]:
+            QDesktopServices.openUrl(QUrl(info.get("oldal") or frissites.OLDAL))
+            return
+        self._upd_running = True
+        self.update_btn.setEnabled(False)
+        self.update_later.hide()
+        self.update_text.setText(f"<b>A {info['verzio']} letöltése…</b>")
+        dl = frissites.Letolto(self)
+        dl.halad.connect(lambda pct: self.update_text.setText(f"<b>A {info['verzio']} letöltése… {pct}%</b>"))
+        dl.kesz.connect(lambda data: self._update_downloaded(info, data))
+        dl.hiba.connect(self._update_failed)
+        dl.indit(frissites.ALAP_URL + info.get("kod", frissites.KOD_FAJL), 120)
+
+    def _update_downloaded(self, info, data):
+        try:
+            frissites.telepit(info, data)
+        except Exception as e:  # noqa: BLE001
+            self._update_failed(str(e))
+            return
+        self._upd_running = False
+        self._upd_ready = True
+        self._restart_now()
+
+    def _restart_now(self):
+        if self.agent is not None and self.agent.popup.state == "progress":
+            self.update_text.setText("<b>Frissítés letöltve.</b> A pendrive-os mentés után indítsd újra.")
+            self.update_btn.setText("Újraindítás")
+            self.update_btn.setEnabled(True)
+            return
+        self.update_text.setText("<b>Újraindítás…</b> A széfet újra fel kell oldanod.")
+        QApplication.processEvents()
+        if self.vault.is_unlocked:
+            self.lock()
+        self.save_state()
+        if self.agent is not None:  # tálca-ikon, gyorsbillentyű elengedése
+            self.agent.watcher.stop()
+            self.agent.hotkey.unregister()
+            self.agent.quick.hide()
+            self.agent.tray.hide()
+            self.agent.server.close()  # az új példány ne ezt találja meg
+        frissites.ujraindit()
+
+    def _update_failed(self, msg):
+        self._upd_running = False
+        self.update_btn.setEnabled(True)
+        self.update_later.show()
+        if self._upd_info:
+            self.update_text.setText(f"<b>Frissítés érhető el: {self._upd_info['verzio']}</b>  (most: {__version__})")
+        dialogs.info(self, "A frissítés nem sikerült",
+                     f"{msg}\n\nNézd meg, van-e internet, és próbáld újra egy perc múlva.")
+
     # --- ablak -----------------------------------------------------------
     def save_state(self):
         self.settings.setValue("geometry", self.saveGeometry())
@@ -1433,8 +1610,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, ev):
         self.save_state()
-        self.lock()  # bezáráskor a széf mindig lezárul
-        if self.agent is not None and self.agent.background_needed:
+        never = int(self.settings.value("lock_minutes", 5)) == 0
+        bg = self.agent is not None and self.agent.background_needed
+        if not (never and bg):
+            self.lock()  # bezáráskor lezárul – kivéve ha az automatikus zárolás „Soha”
+        if bg:
             ev.ignore()
             self.hide()
             if not self.settings.value("tray_hint_shown"):
@@ -1442,7 +1622,7 @@ class MainWindow(QMainWindow):
                 where = "a menüsorban" if sys.platform == "darwin" else "a tálcán (jobb alul)"
                 self.agent.tray.showMessage(
                     "A Jelszószéf a háttérben fut",
-                    f"A széf lezárva. A gyorskereső és a mentési emlékeztető miatt {where} tovább fut. "
+                    f"{'A széf nyitva marad (automatikus zárolás: Soha).' if never else 'A széf lezárva.'} A gyorskereső és a mentési emlékeztető miatt {where} tovább fut. "
                     "Kilépés: jobb klikk az ikonon → Kilépés.",
                     QIcon(), 6000)
             self.agent.window_hidden()

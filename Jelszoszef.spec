@@ -7,9 +7,25 @@ import re
 VERSION = re.search(r'"(.+?)"', open("jelszoszef/__init__.py", encoding="utf-8").read()).group(1)
 icon = "assets/icon.icns" if sys.platform == "darwin" else "assets/icon.ico"
 
+from PyInstaller.utils.hooks import collect_submodules
+
+# A kód a weboldalról frissülhet telepítés nélkül (ha a felhasználó bekapcsolja), ezért minden
+# olyan szabványos modult becsomagolunk, amit egy későbbi verzió használhat.
+_EXTRA = ["xml.etree.ElementTree", "sqlite3", "csv", "uuid", "statistics", "hashlib", "ssl",
+          "urllib.request", "urllib.parse", "http.client", "email", "decimal", "fractions",
+          "difflib", "textwrap", "string", "tempfile", "glob", "fnmatch", "base64", "html",
+          "html.parser", "configparser", "calendar", "locale", "gzip", "queue",
+          "concurrent.futures", "dataclasses", "enum", "functools", "itertools", "collections",
+          "typing", "random", "secrets", "webbrowser", "certifi", "unicodedata", "copy", "zipfile",
+          "shutil", "pathlib", "datetime", "json", "hmac", "struct", "math",
+          "PySide6.QtNetwork", "PySide6.QtSvg", "PySide6.QtPrintSupport"]
+
 a = Analysis(
     ["main.py"],
     datas=[("assets", "assets")],
+    hiddenimports=(collect_submodules("jelszoszef") + collect_submodules("cryptography")
+                   + collect_submodules("openpyxl") + collect_submodules("msoffcrypto")
+                   + collect_submodules("segno") + _EXTRA),
     excludes=["tkinter", "PySide6.QtWebEngineCore", "PySide6.QtQml", "PySide6.QtQuick",
               "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtCharts"],
 )

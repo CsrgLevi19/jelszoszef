@@ -53,6 +53,24 @@ def _buttons(v: QVBoxLayout, ok_text: str, ok_name: str = "Primary", cancel_text
     return ok, cancel
 
 
+def keep_on_screen(dlg: QDialog, max_h: int | None = None) -> None:
+    """Az ablak ne lógjon le a képernyőről: legfeljebb a képernyő magasságáig ér, a szülő fölé
+    középre kerül, és teljesen a látható részen belül marad (Macen a menüsor alatt)."""
+    par = dlg.parentWidget()
+    scr = (dlg.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+    h = min(max_h or dlg.height(), scr.height() - 40)
+    w = min(dlg.width(), scr.width() - 40)
+    dlg.resize(w, h)
+    fh = dlg.frameGeometry().height() - dlg.geometry().height()  # címsor magassága
+    if par is not None and par.isVisible():
+        c = par.frameGeometry().center()
+    else:
+        c = scr.center()
+    x = min(max(c.x() - w // 2, scr.left() + 10), scr.right() - w - 10)
+    y = min(max(c.y() - (h + fh) // 2, scr.top() + 10), scr.bottom() - h - fh - 10)
+    dlg.move(x, max(y, scr.top()))
+
+
 def _label(text: str) -> QLabel:
     l = QLabel(text.upper())
     l.setObjectName("FieldLabel")
@@ -447,7 +465,8 @@ class EntryDialog(QDialog):
     def _fit_height(self):
         scr = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
         want = self._body.sizeHint().height() + 150
-        self.resize(max(self.width(), 560), min(want, scr.height() - 60))
+        self.resize(max(self.width(), 560), min(want, scr.height() - 80))
+        keep_on_screen(self)  # a Mentés gomb mindig látsszon
 
     def _generate(self):
         dlg = GeneratorDialog(self, use_mode=True)
@@ -763,6 +782,10 @@ class ConflictDialog(QDialog):
         ok.clicked.connect(self.accept)
         c.clicked.connect(self.reject)
         self._refresh_labels()
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        QTimer.singleShot(0, lambda: keep_on_screen(self))
 
     # -- egy fiók sora --------------------------------------------------------
     def _row(self, old: Entry, new: Entry) -> QFrame:

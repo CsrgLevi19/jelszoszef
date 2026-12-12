@@ -124,7 +124,15 @@ class QuickSearch(QWidget):
         self.search.setObjectName("Search")
         self.search.setPlaceholderText("Keresés… pl. gmail")
         self.search.addAction(icons.icon("search", c["text3"], 16), QLineEdit.LeadingPosition)
-        self.search.textChanged.connect(self._fill)
+        # Macen a gépelés közbeni ablak-átméretezés miatt az utolsó betű „felugrott” → a listát
+        # egy pillanattal később töltjük (nem minden billentyűre azonnal), és kikapcsoljuk a
+        # gépelési javaslatokat (a beírt szöveg amúgy is jelszó-közeli adat).
+        self._fill_timer = QTimer(self)
+        self._fill_timer.setSingleShot(True)
+        self._fill_timer.setInterval(60)
+        self._fill_timer.timeout.connect(self._fill)
+        self.search.textChanged.connect(lambda: self._fill_timer.start())
+        self.search.setInputMethodHints(Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData)
         self.search.installEventFilter(self)
         v.addWidget(self.search)
 
@@ -376,6 +384,9 @@ class QuickSearch(QWidget):
     def eventFilter(self, obj, ev):
         if obj is self.search and ev.type() == ev.Type.KeyPress:
             k = ev.key()
+            if k in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Down, Qt.Key_Up) and self._fill_timer.isActive():
+                self._fill_timer.stop()  # gyors gépelés után azonnal Enter: előbb frissüljön a lista
+                self._fill()
             if k in (Qt.Key_Return, Qt.Key_Enter):
                 self._open_current()  # az Enter itt elfogy – nem másol rögtön jelszót is
                 return True
