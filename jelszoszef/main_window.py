@@ -757,14 +757,20 @@ class MainWindow(QMainWindow):
                 rsub.addAction(a)
                 if days == 0:
                     rsub.addSeparator()
-            from .hotkey import CHOICES, label as hk_label
+            from .hotkey import CHOICES, is_active, is_custom, label as hk_label
             qsub = m.addMenu(icons.icon("search", theme.current["icon"], 16), "Gyorskereső billentyű")
             qgrp = QActionGroup(qsub)
             cur_hk = self.agent.hotkey_key
-            for key in list(CHOICES) + ["off"]:
-                a = QAction(hk_label(key), qsub, checkable=True)
-                a.setChecked(key == cur_hk or (key == "off" and cur_hk not in CHOICES))
-                a.triggered.connect(lambda _=False, k=key: self._set_hotkey(k))
+            for key in list(CHOICES) + ["custom", "off"]:
+                if key == "custom":
+                    text = f"Egyéni: {hk_label(cur_hk)}  (módosítás…)" if is_custom(cur_hk) else "Egyéni…"
+                    a = QAction(text, qsub, checkable=True)
+                    a.setChecked(is_custom(cur_hk))
+                    a.triggered.connect(self._custom_hotkey)
+                else:
+                    a = QAction(hk_label(key), qsub, checkable=True)
+                    a.setChecked(key == cur_hk or (key == "off" and not is_active(cur_hk)))
+                    a.triggered.connect(lambda _=False, k=key: self._set_hotkey(k))
                 qgrp.addAction(a)
                 qsub.addAction(a)
             last = m.addAction("")
@@ -1428,15 +1434,28 @@ class MainWindow(QMainWindow):
             self.refresh(self.selected_id)
             self.stack.setCurrentIndex(1)
 
-    def _set_hotkey(self, key: str):
-        from .hotkey import CHOICES, label as hk_label
+    def _custom_hotkey(self):
+        prev = self.agent.hotkey_key
+        self.agent.hotkey.unregister()  # felvétel közben a régi ne nyissa meg a gyorskeresőt
+        dlg = dialogs.HotkeyCaptureDialog(self)
+        if dlg.exec() == QDialog.Accepted and dlg.result_key:
+            if not self._set_hotkey(dlg.result_key):
+                self.agent.set_hotkey(prev)  # foglalt → vissza a régire
+        else:
+            self.agent.hotkey.register(prev)
+        self._build_actions_menu_refresh()
+
+    def _set_hotkey(self, key: str) -> bool:
+        from .hotkey import is_active, label as hk_label
         ok = self.agent.set_hotkey(key)
-        if key not in CHOICES:
+        self._build_actions_menu_refresh()
+        if not is_active(key):
             self.toast.show_message("Gyorskereső billentyű kikapcsolva")
         elif ok:
             self.toast.show_message(f"Gyorskereső: {hk_label(key)}")
         else:
             self.toast.show_message(f"A(z) {hk_label(key)} már foglalt egy másik programnál – válassz másikat")
+        return ok
 
     def _set_reminder(self, days: int):
         if days == 0:

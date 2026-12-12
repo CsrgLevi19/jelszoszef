@@ -409,8 +409,8 @@ class Agent(QObject):
     @property
     def background_needed(self) -> bool:
         """Kell-e a háttérben futnia (emlékeztető vagy gyorskereső miatt)."""
-        from .hotkey import CHOICES
-        return self.enabled or self.hotkey_key in CHOICES
+        from .hotkey import is_active
+        return self.enabled or is_active(self.hotkey_key)
 
     def _update_autostart(self):
         try:
@@ -432,7 +432,16 @@ class Agent(QObject):
         return float(self.settings.value(key, 0) or 0)
 
     def is_due(self) -> bool:
-        return time.time() - self._f("last_usb_backup") >= backup.interval_days(self.settings) * 86400
+        last = self._f("last_usb_backup")
+        if not last:
+            # Még sosem volt mentés: az első emlékeztető a telepítéstől (első indítástól) számított
+            # időköz után jön – ne ugorjon fel rögtön telepítés után.
+            last = self._f("backup_first_seen")
+            if not last:
+                self.settings.setValue("backup_first_seen", time.time())
+                self.settings.sync()
+                return False
+        return time.time() - last >= backup.interval_days(self.settings) * 86400
 
     def set_interval(self, days: int):
         self.settings.setValue("backup_interval_days", days)
@@ -523,9 +532,9 @@ class Agent(QObject):
             self.popup.show_reminder(manual=True)
 
     def _update_menu(self):
-        from .hotkey import CHOICES, label
+        from .hotkey import is_active, label
         key = self.hotkey_key
-        self.act_quick.setText("Gyorskereső" + (f"   ({label(key)})" if key in CHOICES else ""))
+        self.act_quick.setText("Gyorskereső" + (f"   ({label(key)})" if is_active(key) else ""))
         self.act_last.setText(f"Utolsó pendrive-mentés: {backup.last_backup_text(self.settings)}")
 
     def _on_conn(self):

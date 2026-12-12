@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from dataclasses import replace
 
@@ -871,6 +872,93 @@ class ConflictDialog(QDialog):
 
 def _esc(t: str) -> str:
     return (t or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+# ---------------------------------------------------------------------------
+class HotkeyCaptureDialog(QDialog):
+    """Egyéni gyorskereső-billentyű: a felhasználó lenyomja a kívánt kombinációt."""
+    _MOD_KEYS = None
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        from PySide6.QtGui import QKeySequence  # noqa: F401
+        self.setWindowTitle("Egyéni billentyű")
+        self.setMinimumWidth(480)
+        mac = sys.platform == "darwin"
+        v = _base_layout(
+            self, "Egyéni billentyűkombináció",
+            "Nyomd le egyszerre a billentyűket, amelyekkel a gyorskeresőt meg szeretnéd nyitni. "
+            + ("Legalább egy módosító kell (⌘ Command, ⌃ Control vagy ⌥ Option), pl. ⌥ + Szóköz."
+               if mac else "Legalább egy módosító kell (Ctrl vagy Alt), pl. Ctrl + Alt + P."))
+        self.show_lbl = QLabel("Várom a billentyűket…")
+        self.show_lbl.setAlignment(Qt.AlignCenter)
+        self.show_lbl.setMinimumHeight(70)
+        self.show_lbl.setFont(mono_font(22))
+        self.show_lbl.setObjectName("Card")
+        self.show_lbl.setStyleSheet(
+            f"background: {theme.current['surface2']}; border: 1px dashed {theme.current['accent']};"
+            " border-radius: 12px;")
+        v.addWidget(self.show_lbl)
+        self.msg = QLabel("")
+        self.msg.setObjectName("Muted")
+        self.msg.setWordWrap(True)
+        self.msg.setMinimumHeight(44)
+        self.msg.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        v.addWidget(self.msg)
+        self.ok, c = _buttons(v, "Beállítás")
+        self.ok.setEnabled(False)
+        self.ok.setDefault(False)
+        self.ok.setAutoDefault(False)
+        c.setAutoDefault(False)
+        for b in (self.ok, c):
+            b.setFocusPolicy(Qt.NoFocus)  # a lenyomott billentyűk ne a gombokat nyomják meg
+        self.ok.clicked.connect(self.accept)
+        c.clicked.connect(self.reject)
+        self.result_key = None
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.setFocus()
+        self.grabKeyboard()
+
+    def done(self, r):
+        self.releaseKeyboard()
+        super().done(r)
+
+    def keyPressEvent(self, ev):
+        from PySide6.QtGui import QKeySequence
+        from . import hotkey
+        k = ev.key()
+        if k in (Qt.Key_Control, Qt.Key_Shift, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr, 0, Qt.Key_unknown):
+            mods = ev.modifiers()
+            part = QKeySequence(int(mods.value) if hasattr(mods, "value") else int(mods)).toString(
+                QKeySequence.NativeText)
+            self.show_lbl.setText((part or "") + " …")
+            return
+        mods = ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.ShiftModifier | Qt.MetaModifier)
+        if k == Qt.Key_Escape and not mods:
+            self.reject()
+            return
+        nmods = hotkey.native_mods(mods)
+        strong = nmods & ~(512 if sys.platform == "darwin" else 4)  # a Shift önmagában kevés
+        vk = ev.nativeVirtualKey()
+        text = QKeySequence(ev.keyCombination()).toString(QKeySequence.NativeText)
+        self.show_lbl.setText(text or "?")
+        if not strong:
+            self.msg.setText("Ehhez kell legalább egy módosító billentyű is "
+                             + ("(⌘, ⌃ vagy ⌥)." if sys.platform == "darwin" else "(Ctrl vagy Alt)."))
+            self.ok.setEnabled(False)
+            self.result_key = None
+            return
+        if not vk:
+            self.msg.setText("Ezt a billentyűt nem tudom figyelni – válassz másikat.")
+            self.ok.setEnabled(False)
+            self.result_key = None
+            return
+        self.result_key = hotkey.make_custom(nmods, vk, text)
+        self.msg.setText("Ha jó, nyomd meg a Beállítás gombot. Ha nem, nyomj le másik kombinációt.")
+        self.ok.setEnabled(True)
 
 
 # ---------------------------------------------------------------------------

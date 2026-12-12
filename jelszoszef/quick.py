@@ -62,7 +62,10 @@ class CopyRow(QPushButton):
 
 class QuickSearch(QWidget):
     def __init__(self, agent):
-        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        # NoDropShadowWindowHint: Macen a rendszer a teljes (átlátszó) ablak köré sötét keretes
+        # árnyékot rajzolt – a kártyának saját, puha árnyéka van, a rendszeré nem kell.
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+                         | Qt.NoDropShadowWindowHint)
         self.agent = agent
         self.entry = None
         self.setAttribute(Qt.WA_TranslucentBackground)

@@ -21,12 +21,65 @@ CHOICES = {
 }
 DEFAULT = "ctrl+shift+space"
 
+# Egyéni billentyű (a felhasználó nyomja le): "custom:<natív módosítók>:<natív billentyűkód>:<felirat>"
+# A natív kódok a saját gépre vonatkoznak (Windows: VK-kód, Mac: Carbon-kód) – a beállítás amúgy is
+# gépenként tárolódik. Így a magyar billentyűzetkiosztásnál is a ténylegesen lenyomott gomb lesz az.
+CUSTOM = "custom:"
+
+
+def make_custom(native_mods: int, native_key: int, text: str) -> str:
+    return f"{CUSTOM}{native_mods}:{native_key}:{text}"
+
+
+def parse_custom(key: str):
+    try:
+        _, mods, vk, text = key.split(":", 3)
+        return int(mods), int(vk), text
+    except (ValueError, AttributeError):
+        return None
+
+
+def is_custom(key: str) -> bool:
+    return isinstance(key, str) and key.startswith(CUSTOM) and parse_custom(key) is not None
+
+
+def is_active(key: str) -> bool:
+    return key in CHOICES or is_custom(key)
+
 
 def label(key: str) -> str:
+    if is_custom(key):
+        return parse_custom(key)[2]
     if key not in CHOICES:
         return "Kikapcsolva"
     text = CHOICES[key][0]
     return text.replace("Ctrl", "Control ⌃") if sys.platform == "darwin" else text
+
+
+def native_mods(qt_mods) -> int:
+    """Qt módosítók → a rendszer saját módosító-bitjei.
+    Macen a Qt „Ctrl”-ja a ⌘ Command, a „Meta” a ⌃ Control billentyű."""
+    from PySide6.QtCore import Qt
+    m = 0
+    if sys.platform == "darwin":
+        if qt_mods & Qt.ControlModifier:
+            m |= 256    # cmdKey
+        if qt_mods & Qt.ShiftModifier:
+            m |= 512    # shiftKey
+        if qt_mods & Qt.AltModifier:
+            m |= 2048   # optionKey
+        if qt_mods & Qt.MetaModifier:
+            m |= 4096   # controlKey
+    else:
+        if qt_mods & Qt.AltModifier:
+            m |= 1      # MOD_ALT
+        if qt_mods & Qt.ControlModifier:
+            m |= 2      # MOD_CONTROL
+        if qt_mods & Qt.ShiftModifier:
+            m |= 4      # MOD_SHIFT
+        if qt_mods & Qt.MetaModifier:
+            m |= 8      # MOD_WIN
+    return m
 
 
 class _WinHotkeyWindow(QWidget):
@@ -59,9 +112,13 @@ class GlobalHotkey(QObject):
 
     def register(self, key: str | None) -> bool:
         self.unregister()
-        if not key or key not in CHOICES:
+        if not key or not is_active(key):
             return True
-        _, wmod, wvk, mmod, mvk = CHOICES[key]
+        if is_custom(key):
+            mods, vk, _ = parse_custom(key)
+            wmod, wvk, mmod, mvk = mods, vk, mods, vk
+        else:
+            _, wmod, wvk, mmod, mvk = CHOICES[key]
         try:
             if sys.platform.startswith("win"):
                 import ctypes

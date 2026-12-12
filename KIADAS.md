@@ -1,4 +1,12 @@
-> Bezáráskor a „Soha” zárolás már tényleg nem kér jelszót, a szerkesztőablak nem lóg le a képernyőről.
+> Egyéni gyorskereső-billentyű, nincs mentési ablak rögtön telepítés után, Macen eltűnt a fekete keret.
+
+## Jelszószéf 1.11.0
+
+**Újdonság: egyéni gyorskereső-billentyű.** Beállítások → Gyorskereső billentyű → **Egyéni…**: nyomd le a kívánt kombinációt (pl. Ctrl + Alt + P, Macen ⌥ + Szóköz), és azzal nyílik a gyorskereső.
+
+**Javítások**
+- Telepítés után nem ugrik fel rögtön a pendrive-os mentés ablaka: az első emlékeztető a beállított időköz (alapból 1 hónap) után jön.
+- Macen nincs fekete keret a gyorskereső körül.
 
 ## Jelszószéf 1.10.0
 
