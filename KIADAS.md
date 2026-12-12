@@ -1,3 +1,12 @@
+## Jelszószéf 1.9.0
+
+**Újdonság: ütközés-ellenőrző importáláskor.** Ha ugyanannál az oldalnál ugyanaz a felhasználó, de a széfben és az importált fájlban más a jelszó (pl. a Mac-es és a Windows-os böngészőlista eltér), a program felsorolja ezeket a fiókokat, és fiókonként te választod ki:
+- a széfben lévő marad,
+- az importált legyen,
+- vagy mindkettő megmarad külön elemként.
+
+Gyors gombok: „Mind: a széfben lévő”, „Mind: az importált”, „Mind: mindkettő marad”. A jelszavak megjeleníthetők. Ahol tudja, tippet is ad: ha az importált jelszó az elem előzményeiben már szerepelt, a széfben lévő az újabb. A nem választott jelszó sem vész el, az elem Előzményeibe kerül.
+
 ## Jelszószéf 1.8.1
 
 **Javítás:** az 1.8.0 Mac-es változata nem indult el (hibás titkosító könyvtár került a csomagba). Az 1.8.1 ezt javítja. Mostantól minden kiadás előtt automatikus indítási próba fut Windowson és Macen is.

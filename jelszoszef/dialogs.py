@@ -7,12 +7,12 @@ from dataclasses import replace
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QScrollArea,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QScrollArea,
                                QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
                                QSlider, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from . import excel_io, icons, theme
-from .passwords import HISTORY_MAX, age_text, domain_of, generate_password
+from .passwords import HISTORY_MAX, age_days, age_text, domain_of, generate_password, strength
 from .vault import Entry, WrongPassword
 from .widgets import StrengthRow, add_reveal_action, ghost_button, mono_font
 
@@ -560,7 +560,7 @@ class ImportDialog(QDialog):
         self.cb_show = QCheckBox("Jelszavak mutatása az előnézetben")
         self.cb_show.toggled.connect(self._update_preview)
         self.cb_update = QCheckBox("Ha ugyanannál az oldalnál ugyanaz a felhasználó, de más a jelszó: "
-                                   "a meglévő elem jelszava frissüljön (a régi az Előzményekbe kerül)")
+                                   "a következő lépésben fiókonként választhatom ki, melyik maradjon")
         self.cb_update.setChecked(True)
         self.cb_update.toggled.connect(self._update_summary)
         opts = QHBoxLayout()
@@ -681,7 +681,7 @@ class ImportDialog(QDialog):
                 old = by_acc.get(k) if e.username and e.password else None
                 if old is not None and k not in done:
                     if old.password != e.password:
-                        self.updates.append((old, e.password))
+                        self.updates.append((old, e))
                     done.add(k)
                     continue  # nem kerül be másodszor
                 rest.append(e)
@@ -695,13 +695,159 @@ class ImportDialog(QDialog):
         u = len(self.updates)
         txt = f"<b>{n}</b> új elem kerül importálásra"
         if u:
-            txt += f" · <b>{u}</b> meglévő elem jelszava frissül"
+            txt += f" · <b>{u}</b> fióknál eltér a jelszó – a következő lépésben választasz"
         if total - n - u:
             txt += f" · {total - n - u} már megvan, kihagyva"
         if m.get("password") is None:
             txt += f" · <span style='color:{theme.current['warn']}'>Nincs kiválasztva jelszó oszlop!</span>"
         self.summary.setText(txt)
         self.ok.setEnabled(n + u > 0)
+        self.ok.setText("Tovább" if u else "Importálás")
+
+
+# ---------------------------------------------------------------------------
+class ConflictDialog(QDialog):
+    """Importálás: ugyanaz a fiók (oldal + felhasználó), de más a jelszó – fiókonként választás.
+
+    A böngészős CSV-ben nincs dátum, ezért a program nem tudhatja, melyik az újabb. Amit tud:
+    - ha az importált jelszó a meglévő elem Előzményeiben már szerepel, az importált a RÉGEBBI;
+    - a széfben lévő jelszónál látszik, mikor állították be.
+    Az eredmény: self.decisions = [(döntés, meglévő elem, importált elem)], döntés: keep / import / both.
+    """
+    KEEP, IMPORT, BOTH = "keep", "import", "both"
+
+    def __init__(self, parent, conflicts: list):
+        super().__init__(parent)
+        self.conflicts = conflicts
+        self.setWindowTitle("Eltérő jelszavak")
+        self.setMinimumSize(760, 560)
+        v = _base_layout(
+            self, f"{len(conflicts)} fióknál eltér a jelszó",
+            "Ezeknél ugyanaz az oldal és a felhasználónév, de a széfben és a fájlban más a jelszó. "
+            "A fájlban nincs dátum, ezért válaszd ki, melyik maradjon. "
+            "A nem választott jelszó sem vész el: az elem Előzményeibe kerül.")
+        # gyors gombok
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        for text, kind in (("Mind: a széfben lévő", self.KEEP), ("Mind: az importált", self.IMPORT),
+                           ("Mind: mindkettő marad", self.BOTH)):
+            b = QPushButton(text)
+            b.setObjectName("Chip")
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=kind: self._set_all(k))
+            top.addWidget(b)
+        top.addStretch()
+        self.cb_show = QCheckBox("Jelszavak mutatása")
+        self.cb_show.toggled.connect(self._refresh_labels)
+        top.addWidget(self.cb_show)
+        v.addLayout(top)
+
+        inner = QWidget()
+        iv = QVBoxLayout(inner)
+        iv.setContentsMargins(0, 0, 6, 0)
+        iv.setSpacing(10)
+        self.rows = []  # (gombcsoport, {kind: gomb}, meglévő, importált)
+        for old, new in conflicts:
+            iv.addWidget(self._row(old, new))
+        iv.addStretch()
+        sc = QScrollArea()
+        sc.setWidgetResizable(True)
+        sc.setFrameShape(QFrame.NoFrame)
+        sc.setWidget(inner)
+        v.addWidget(sc, 1)
+
+        self.summary = QLabel()
+        self.summary.setObjectName("Muted")
+        v.addWidget(self.summary)
+        ok, c = _buttons(v, "Importálás")
+        ok.clicked.connect(self.accept)
+        c.clicked.connect(self.reject)
+        self._refresh_labels()
+
+    # -- egy fiók sora --------------------------------------------------------
+    def _row(self, old: Entry, new: Entry) -> QFrame:
+        card = QFrame()
+        card.setObjectName("Card")
+        cv = QVBoxLayout(card)
+        cv.setContentsMargins(16, 12, 16, 12)
+        cv.setSpacing(8)
+        head = QLabel(f"<b>{_esc(old.title)}</b>  <span style='color:{theme.current['text3']}'>"
+                      f"{_esc(old.username)}</span>")
+        cv.addWidget(head)
+        in_history = any(h.get("password") == new.password for h in old.history)
+        hint = ""
+        if in_history:
+            hint = ("💡 Az importált jelszó ennél az elemnél korábban már szerepelt – "
+                    "valószínűleg a széfben lévő az újabb.")
+        elif old.pw_since and age_days(old.pw_since) <= 30:
+            hint = f"💡 A széfben lévő jelszót nemrég állították be ({age_text(old.pw_since)})."
+        if hint:
+            hl = QLabel(hint)
+            hl.setObjectName("Faint")
+            hl.setWordWrap(True)
+            cv.addWidget(hl)
+        h = QHBoxLayout()
+        h.setSpacing(8)
+        grp = QButtonGroup(card)
+        grp.setExclusive(True)
+        btns = {}
+        for kind in (self.KEEP, self.IMPORT, self.BOTH):
+            b = QPushButton()
+            b.setObjectName("SegBtn")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setMinimumHeight(58 if kind != self.BOTH else 40)
+            b.setStyleSheet("text-align: left; padding: 6px 12px;")
+            grp.addButton(b)
+            btns[kind] = b
+            b.toggled.connect(lambda _=False: self._update_summary())
+        h.addWidget(btns[self.KEEP], 1)
+        h.addWidget(btns[self.IMPORT], 1)
+        cv.addLayout(h)
+        cv.addWidget(btns[self.BOTH], 0, Qt.AlignLeft)
+        btns[self.KEEP].setChecked(True)  # alapból semmi nem változik
+        self.rows.append((grp, btns, old, new))
+        return card
+
+    def _pw_text(self, pw: str) -> str:
+        return pw if self.cb_show.isChecked() else "•" * min(max(len(pw), 8), 14)
+
+    def _refresh_labels(self):
+        for _grp, btns, old, new in self.rows:
+            _s, so, _c = strength(old.password)
+            _s, sn, _c = strength(new.password)
+            when = f" · beállítva {age_text(old.pw_since)}" if old.pw_since else ""
+            btns[self.KEEP].setText(f"A széfben lévő marad\n{self._pw_text(old.password)}   ({so}{when})")
+            btns[self.IMPORT].setText(f"Az importált legyen\n{self._pw_text(new.password)}   ({sn})")
+            btns[self.BOTH].setText("Mindkettő maradjon (külön elemként)")
+        self._update_summary()
+
+    def _set_all(self, kind: str):
+        for _grp, btns, _o, _n in self.rows:
+            btns[kind].setChecked(True)
+
+    def _update_summary(self):
+        if not hasattr(self, "summary"):
+            return
+        n = {k: 0 for k in (self.KEEP, self.IMPORT, self.BOTH)}
+        for _grp, btns, _o, _n in self.rows:
+            for k, b in btns.items():
+                if b.isChecked():
+                    n[k] += 1
+        self.summary.setText(f"Marad a széfben lévő: <b>{n[self.KEEP]}</b> · lecserélődik az importáltra: "
+                             f"<b>{n[self.IMPORT]}</b> · mindkettő marad: <b>{n[self.BOTH]}</b>")
+
+    @property
+    def decisions(self) -> list:
+        out = []
+        for _grp, btns, old, new in self.rows:
+            kind = next(k for k, b in btns.items() if b.isChecked())
+            out.append((kind, old, new))
+        return out
+
+
+def _esc(t: str) -> str:
+    return (t or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 # ---------------------------------------------------------------------------

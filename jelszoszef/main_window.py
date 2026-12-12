@@ -1304,23 +1304,47 @@ class MainWindow(QMainWindow):
         dlg = dialogs.ImportDialog(self, path, rows, self.vault.entries)
         if dlg.exec() == QDialog.Accepted and self.vault.is_unlocked:
             new = dlg.entries()
+            decisions = []
+            if dlg.updates:  # ugyanaz a fiók, más jelszó → fiókonként dönt a felhasználó
+                cd = dialogs.ConflictDialog(self, dlg.updates)
+                if cd.exec() != QDialog.Accepted:
+                    self.toast.show_message("Importálás megszakítva – semmi nem változott")
+                    return 0
+                decisions = cd.decisions
+            if not self.vault.is_unlocked:
+                return 0
             now = time.time()
-            for old, pw in dlg.updates:  # ugyanaz a fiók, új jelszó → a régi az előzményekbe
-                for x in self.vault.entries:
-                    if x.id == old.id:
-                        if x.password:
-                            x.history.insert(0, {"password": x.password, "changed": x.pw_since})
-                            del x.history[HISTORY_MAX:]
-                        x.password, x.pw_changed, x.updated = pw, now, now
+            changed = 0
+            by_id = {x.id: x for x in self.vault.entries}
+            for kind, old, imp in decisions:
+                x = by_id.get(old.id)
+                if x is None:
+                    continue
+                if kind == "import":  # az importált lesz az aktuális, a régi az előzményekbe
+                    if x.password:
+                        x.history.insert(0, {"password": x.password, "changed": x.pw_since})
+                        del x.history[HISTORY_MAX:]
+                    x.password, x.pw_changed, x.updated = imp.password, now, now
+                    changed += 1
+                elif kind == "keep":  # a meglévő marad, az importált az előzményekbe (ha még nincs ott)
+                    if imp.password and all(h.get("password") != imp.password for h in x.history):
+                        item = {"password": imp.password, "changed": 0}
+                        if len(x.history) >= HISTORY_MAX:
+                            x.history[-1] = item  # tele van: a legrégebbi helyére
+                        else:
+                            x.history.append(item)
+                        x.updated = now
+                else:  # mindkettő: az importált külön elemként
+                    new.append(imp)
             self.vault.entries.extend(new)
             if self._save():
                 self.filter_key = ("all", None)
                 self.refresh(new[0].id if new else None)
                 msg = f"{len(new)} új elem importálva"
-                if dlg.updates:
-                    msg += f", {len(dlg.updates)} jelszó frissítve"
+                if changed:
+                    msg += f", {changed} jelszó lecserélve"
                 self.toast.show_message(msg)
-                return len(new) + len(dlg.updates)
+                return len(new) + changed
         return 0
 
     def export_file(self):
