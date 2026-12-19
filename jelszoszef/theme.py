@@ -133,6 +133,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 
 QMenu { background: $surface; border: 1px solid $border; border-radius: 10px; padding: 6px; }
 QMenu::item { padding: 7px 26px 7px 12px; border-radius: 6px; }
+QMenu::icon { padding-left: 10px; }
 QMenu::item:selected { background: $selection; }
 QMenu::separator { height: 1px; background: $border; margin: 5px 8px; }
 QMenu::indicator { width: 14px; height: 14px; left: 6px; }
@@ -153,6 +154,9 @@ def qss() -> str:
 
 def apply(app) -> None:
     c = current
+    # Macen a Qt alapból elrejti a menüikonokat (egyes macOS-verziókon mégis látszanak) – mindenhol mutassuk
+    from PySide6.QtCore import Qt
+    app.setAttribute(Qt.AA_DontShowIconsInMenus, False)
     pal = QPalette()
     for role, key in [
         (QPalette.Window, "bg"), (QPalette.WindowText, "text"), (QPalette.Base, "input"),

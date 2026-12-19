@@ -734,10 +734,11 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, mm=mins: self._set_lock_minutes(mm))
             grp.addAction(a)
             sub.addAction(a)
+        # ikon ÉS pipa: a Qt egy elemen csak az egyiket rajzolja, ezért a pipa a sor jobb szélére kerül
+        on = self.update_check_enabled
         upd = QAction(icons.icon("refresh", theme.current["icon"], 16),
-                      "Frissítések keresése (internet)", m, checkable=True)
-        upd.setChecked(self.update_check_enabled)
-        upd.toggled.connect(self._set_update_check)
+                      "Frissítések keresése (internet)" + ("\t✓" if on else ""), m)
+        upd.triggered.connect(lambda _=False, v=not on: self._set_update_check(v))
         m.addAction(upd)
         is_dark = theme.current["name"] == "dark"
         m.addAction(icons.icon("sun" if is_dark else "moon", theme.current["icon"], 16),

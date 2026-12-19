@@ -1,4 +1,11 @@
-> A gyorskereső nyitva marad, amíg a böngészőben a mezőbe kattintasz – így működik az automatikus kitöltés.
+> A Beállítások menüben minden gépen látszanak az ikonok, és a frissítéskeresés mellett pipa jelzi, ha be van kapcsolva.
+
+## Jelszószéf 1.11.2
+
+**Javítások**
+- A Beállítások menüben minden Macen (és Windowson) ugyanúgy látszanak az ikonok a sorok elején.
+- A „Frissítések keresése (internet)” sor jobb szélén pipa jelzi, ha be van kapcsolva – az ikon mellett is.
+- A menüikonok kicsit beljebb kerültek, nem érnek hozzá a kijelölés széléhez.
 
 ## Jelszószéf 1.11.1
 
