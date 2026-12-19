@@ -69,6 +69,14 @@ class QuickSearch(QWidget):
         self.agent = agent
         self.entry = None
         self.setAttribute(Qt.WA_TranslucentBackground)
+        # Macen a „segédablakokat” (Qt.Tool) a rendszer elrejti, amint másik programba kattintasz –
+        # de az automatikus kitöltéshez épp a böngésző mezőjébe kell kattintani, aztán vissza ide.
+        # Ez a kapcsoló nyitva tartja, amíg X-szel vagy Esc-kel be nem zárod.
+        self.setAttribute(Qt.WA_MacAlwaysShowToolWindow, True)
+        # Windows: amíg nyitva van, figyeljük, melyik másik ablakba kattintottál utoljára – oda gépelünk
+        self._fg_timer = QTimer(self)
+        self._fg_timer.setInterval(250)
+        self._fg_timer.timeout.connect(self._track_foreground)
         self.setFixedWidth(420)
         c = theme.current
         self._sig = _Sig()
@@ -256,6 +264,20 @@ class QuickSearch(QWidget):
         self.agent.activate_self()
         self.activateWindow()
         QTimer.singleShot(30, self._focus)
+        if sys.platform.startswith("win"):
+            self._fg_timer.start()
+
+    def _track_foreground(self):
+        if not self.isVisible():
+            self._fg_timer.stop()
+            return
+        h = autotype.win_foreground_other()
+        if h:
+            self.prev_hwnd = h
+
+    def hideEvent(self, ev):
+        self._fg_timer.stop()
+        super().hideEvent(ev)
 
     def hide_popup(self):
         self.hide()

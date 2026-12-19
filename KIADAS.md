@@ -1,4 +1,8 @@
-> Egyéni gyorskereső-billentyű, nincs mentési ablak rögtön telepítés után, Macen eltűnt a fekete keret.
+> A gyorskereső nyitva marad, amíg a böngészőben a mezőbe kattintasz – így működik az automatikus kitöltés.
+
+## Jelszószéf 1.11.1
+
+**Javítás:** Macen a gyorskereső eltűnt, amint a böngészőbe (pl. az e-mail mezőbe) kattintottál, így nem lehetett megnyomni az automatikus kitöltés gombját. Mostantól nyitva marad, amíg X-szel vagy Esc-kel be nem zárod. Windowson a program mostantól abba az ablakba gépel, amelyikbe utoljára kattintottál.
 
 ## Jelszószéf 1.11.0
 

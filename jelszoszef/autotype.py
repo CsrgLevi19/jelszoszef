@@ -43,6 +43,24 @@ def win_foreground() -> int:
     return int(ctypes.windll.user32.GetForegroundWindow() or 0)
 
 
+def win_foreground_other() -> int:
+    """Az előtérben lévő ablak, ha az NEM a Jelszószéfé (különben 0)."""
+    if not sys.platform.startswith("win"):
+        return 0
+    try:
+        import ctypes
+        import ctypes.wintypes
+        import os
+        hwnd = ctypes.windll.user32.GetForegroundWindow()
+        if not hwnd:
+            return 0
+        pid = ctypes.wintypes.DWORD()
+        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return 0 if pid.value == os.getpid() else int(hwnd)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def _win_send(text: str, hwnd: int) -> None:
     ctypes, INPUT, KEYBDINPUT = _win_types()
     user32 = ctypes.windll.user32
